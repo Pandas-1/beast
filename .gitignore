@@ -10,3 +10,9 @@ ubuntu-bionic-18.04-cloudimg-console.log
 target/
 .vscode/
 vendor/
+
+# Auto-generated Swagger specs
+/api/docs/
+
+# Auto-generated CLI command reference
+/docs/cmdref/

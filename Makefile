@@ -1,5 +1,7 @@
 GO := go
-AIR := ${GOPATH}/bin/air	
+GO_BIN = $(or $(shell $(GO) env GOBIN),$(firstword $(subst :, ,$(shell $(GO) env GOPATH)))/bin)
+AIR ?= $(GO_BIN)/air
+SWAG ?= $(GO_BIN)/swag
 
 pkgs  = $(shell $(GO) list ./... | grep -v vendor)
 
@@ -12,20 +14,30 @@ help:
 	@echo "* check_format: Check for formatting errors using gofmt"
 	@echo "* format: format the go files using go_fmt in the project directory."
 	@echo "* test: Run tests for beast"
+	@echo "* cmdref: Regenerate the CLI reference"
+	@echo "* swagger: Regenerate the API reference"
+	@echo "* docs: Build the documentation site"
 	@echo "* tools: Set up required tools for beast which includes - docker-enter, importenv"
 	@echo ""
 
 # Build beast
-build: tools
+build: tools swagger
 	@./scripts/build/build.sh
 
 # Run development environment
 dev: 
 	@echo "Starting development server for beast..."
-	@$(AIR)
+	@"$(AIR)"
 
 cmdref: build
-	@${GOPATH}/bin/beast cmdref
+	@"$(GO_BIN)/beast" cmdref
+	@sed -i '$${/^$$/d;}' docs/cmdref/beast*.md
+
+swagger:
+	@mkdir -p api/docs/swagger
+	@[ -f api/docs/swagger.json ] || printf '{}' > api/docs/swagger.json
+	@"$(SWAG)" init --dir api,core/database --generalInfo main.go --output api/docs --outputTypes json,yaml --parseInternal
+	@cp api/docs/swagger.json api/docs/swagger.yaml api/docs/swagger/
 
 # Check go formatting
 check_format:
@@ -33,7 +45,7 @@ check_format:
 	@./scripts/build/check_gofmt.sh
 
 # Add more tests later on for this
-test: check_format
+test: swagger check_format
 	@echo "[*] Running tests for example challenges"
 	@./scripts/test/test_examples.sh
 
@@ -43,7 +55,7 @@ format:
 	@$(GO) fmt $(pkgs)
 
 # Vet code using go vet
-govet:
+govet: swagger
 	@echo "[*] Vetting code, checking for mistakes"
 	@$(GO) vet $(pkgs)
 
@@ -70,14 +82,14 @@ requirements:
 	@echo ">>> Building beast extras..."
 	@./scripts/build/extras.sh
 
-docs:
+docs: swagger cmdref
 	@rm -rf site/
 	@echo ">>> Building Documentation"
 	@mkdocs build
-	@python scripts/tools/swagger-docs.py
+	@python3 scripts/tools/swagger-docs.py
 
 installenv:
 	@echo 'Setting up environment for beast.'
 	@./scripts/installenv.sh
 
-.PHONY: build format test check_format tools docs installenv
+.PHONY: build format test check_format tools docs installenv cmdref swagger
