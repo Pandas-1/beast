@@ -210,7 +210,7 @@ func commitChallenge(challenge *database.Challenge, config cfg.BeastChallengeCon
 			if err != nil {
 				return fmt.Errorf("error while checking if the challenge is staged on the remote server")
 			}
-			logBytes, imageId, buildErr = remoteManager.BuildImageFromTarContextRemote(challengeName, challengeTag, remoteStagedPath, dockerCtx, server, noCache)
+			logBytes, imageId, buildErr = remoteManager.BuildImageFromTarContextRemote(challengeName, challengeTag, challengeName, remoteStagedPath, dockerCtx, server, noCache)
 		}
 	}
 	// Create logs directory for the challenge in staging directory.

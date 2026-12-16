@@ -77,8 +77,8 @@ func StageChallRemote(server config.AvailableServer, challenge database.Challeng
 }
 
 // BuildImageFromTarContextRemote builds a Docker image from the tar context on the remote server.
-func BuildImageFromTarContextRemote(challengeName string, imageTag string, stagedDir string, dockerCtxFile string, server config.AvailableServer, noCache bool) ([]byte, string, error) {
-	remoteExtractPath := filepath.Join(core.BEAST_REMOTE_GLOBAL_DIR, core.BEAST_STAGING_DIR, challengeName, challengeName)
+func BuildImageFromTarContextRemote(challengeName string, imageTag string, extractDir string, stagedDir string, dockerCtxFile string, server config.AvailableServer, noCache bool) ([]byte, string, error) {
+	remoteExtractPath := filepath.Join(core.BEAST_REMOTE_GLOBAL_DIR, core.BEAST_STAGING_DIR, challengeName, extractDir)
 	_, err := RunCommandOnServer(server, fmt.Sprintf("mkdir -p %s && tar -xf %s -C %s", remoteExtractPath, stagedDir, remoteExtractPath))
 	if err != nil {
 		return []byte{}, "", fmt.Errorf("failed to extract tar: %s", err)
