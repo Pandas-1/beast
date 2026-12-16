@@ -108,7 +108,7 @@ func stageChallenge(challengeDir string, config *cfg.BeastChallengeConfig) error
 	}
 
 	if config.Challenge.Checker != nil {
-		if err := utils.Tar(checkerDir, utils.Gzip, stagingDir, nil ,nil); err != nil {
+		if err := utils.Tar(checkerDir, utils.Gzip, stagingDir, nil, nil); err != nil {
 			return fmt.Errorf("error while staging checker: %w", err)
 		}
 	}
@@ -134,6 +134,31 @@ func readStagedComposePorts(stagingDir string) ([]string, error) {
 	return ports, nil
 }
 
+func buildCheckerImage(challenge *database.Challenge, stagingDir string, noCache bool) error {
+	checkerTag := utils.EncodeID(challenge.Name) + "-checker"
+	checkerTar := core.SAD_CHECKER_DIR + ".tar.gz"
+
+	var imageID string
+	var err error
+	if cfg.Cfg.UseLocalDockerDaemon(challenge.ServerDeployed) {
+		_, imageID, err = cr.BuildImageFromTarContext(challenge.Name, checkerTag, filepath.Join(stagingDir, checkerTar), core.DEFAULT_DOCKER_FILE, noCache)
+	} else {
+		remoteTar := filepath.Join(core.BEAST_REMOTE_GLOBAL_DIR, core.BEAST_STAGING_DIR, challenge.Name, checkerTar)
+		_, imageID, err = remoteManager.BuildImageFromTarContextRemote(challenge.Name, checkerTag, core.SAD_CHECKER_DIR, remoteTar, core.DEFAULT_DOCKER_FILE, cfg.Cfg.AvailableServers[challenge.ServerDeployed], noCache)
+	}
+	if err != nil {
+		return fmt.Errorf("error while building the checker image: %w", err)
+	}
+	if imageID == "" {
+		return fmt.Errorf("checker image build returned no image ID")
+	}
+
+	if err := database.UpdateChallenge(challenge, map[string]any{"CheckerImageId": imageID}); err != nil {
+		return fmt.Errorf("error while saving chekcer image ID: %w", err)
+	}
+	return nil
+}
+
 // Commit the challenge as a docker image removing the previously existing image
 // This first checks if there is an existing image for the challenge that exist
 // if it exists then first the new image is created and then the old image is removed.
@@ -154,6 +179,13 @@ func commitChallenge(challenge *database.Challenge, config cfg.BeastChallengeCon
 		log.Errorf("Error while cleaning up the challenge")
 		return err
 	}
+
+	if config.Challenge.Checker != nil {
+		if err := buildCheckerImage(challenge, challengeStagingDir, noCache); err != nil {
+			return err
+		}
+	}
+
 	var (
 		imageId  string
 		buildErr error
