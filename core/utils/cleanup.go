@@ -2,6 +2,7 @@ package utils
 
 import (
 	"fmt"
+
 	container_types "github.com/docker/docker/api/types"
 	"github.com/sdslabs/beastv4/core"
 	"github.com/sdslabs/beastv4/core/cache"
@@ -125,6 +126,26 @@ func CleanupChallengeImage(chall *database.Challenge) error {
 	return nil
 }
 
+func cleanupCheckerImage(chall *database.Challenge) {
+	if chall.CheckerImageId == "" {
+		return
+	}
+
+	var err error
+	if cfg.Cfg.UseLocalDockerDaemon(chall.ServerDeployed) {
+		err = cr.RemoveImage(chall.CheckerImageId)
+	} else {
+		err = remoteManager.RemoveImageRemote(chall.CheckerImageId, cfg.Cfg.AvailableServers[chall.ServerDeployed])
+	}
+	if err != nil {
+		log.Warnf("Failed to remove checker image %s for challenge %s: %v", chall.CheckerImageId, chall.Name, err)
+	}
+
+	if err := database.UpdateChallenge(chall, map[string]any{"CheckerImageId": ""}); err != nil {
+		log.Warnf("Failed to clear checker image for challenge %s: %v", chall.Name, err)
+	}
+}
+
 func CleanupChallengeIfExist(config cfg.BeastChallengeConfig) error {
 	chall, err := database.QueryFirstChallengeEntry("name", config.Challenge.Metadata.Name)
 	if err != nil {
@@ -142,6 +163,7 @@ func CleanupChallengeIfExist(config cfg.BeastChallengeConfig) error {
 		return fmt.Errorf("Error while cleaning up the container : %v", err)
 	}
 
+	cleanupCheckerImage(&chall)
 	if !IsImageIdValid(chall.ImageId) {
 		log.Warn("Looks like we don't have the image ID in database for challenge, Nothing to remove")
 		return nil
