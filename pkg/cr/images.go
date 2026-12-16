@@ -2,7 +2,9 @@ package cr
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,6 +71,23 @@ func SearchImageByFilter(filterMap map[string]string) ([]types.ImageSummary, err
 	return images, err
 }
 
+func buildOutputError(output []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(output))
+	for {
+		var message struct {
+			Error string `json:"error"`
+		}
+		if err := decoder.Decode(&message); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("error while parsing build output: %w", err)
+		}
+		if message.Error != "" {
+			return fmt.Errorf("image build failed: %s", message.Error)
+		}
+	}
+}
+
 func BuildImageFromTarContext(challengeName, challengeTag, tarContextPath, dockerCtxFile string, noCache bool) (*bytes.Buffer, string, error) {
 	ctx := context.Background()
 	builderContext, err := os.Open(tarContextPath)
@@ -78,10 +97,11 @@ func BuildImageFromTarContext(challengeName, challengeTag, tarContextPath, docke
 	defer builderContext.Close()
 
 	buildOptions := types.ImageBuildOptions{
-		Tags:       []string{challengeTag},
-		Remove:     true,
-		Dockerfile: dockerCtxFile,
-		NoCache:    noCache,
+		Tags:        []string{challengeTag},
+		Remove:      true,
+		ForceRemove: true, //gotta remove the container if something fails
+		Dockerfile:  dockerCtxFile,
+		NoCache:     noCache,
 		Labels: map[string]string{
 			"beast.challenge":            challengeName,
 			"com.sdslabs.beast.project":  utils.ProjectNameNotInstanced(challengeName),
@@ -102,7 +122,12 @@ func BuildImageFromTarContext(challengeName, challengeTag, tarContextPath, docke
 	defer imageBuildResp.Body.Close()
 
 	buf := new(bytes.Buffer)
-	buf.ReadFrom(imageBuildResp.Body)
+	if _, err := buf.ReadFrom(imageBuildResp.Body); err != nil {
+		return buf, "", fmt.Errorf("error while reading build output: %w", err)
+	}
+	if err := buildOutputError(buf.Bytes()); err != nil {
+		return buf, "", err
+	}
 
 	images, err := SearchImageByFilter(map[string]string{"reference": fmt.Sprintf("%s:latest", challengeTag)})
 	if len(images) > 0 {
