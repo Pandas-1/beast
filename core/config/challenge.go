@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sdslabs/beastv4/core"
@@ -91,6 +92,52 @@ func (config *BeastChallengeConfig) ValidateRequiredFields(challdir string) erro
 type Challenge struct {
 	Metadata ChallengeMetadata `toml:"metadata"`
 	Env      ChallengeEnv      `toml:"env"`
+	Checker  *ChallengeChecker `toml:"checker"`
+}
+
+const (
+	defaultCheckerTimeout = 30
+	maxCheckerTimeout     = 120
+)
+
+type ChallengeChecker struct {
+	Timeout  int  `toml:"timeout"`
+	SharePID bool `toml:"share_pid"` // joining the instance PID namespace for process information
+}
+
+func (config *ChallengeChecker) TimeoutSeconds() int {
+	if config.Timeout == 0 {
+		return defaultCheckerTimeout
+	}
+	return config.Timeout
+}
+
+func (config *Challenge) validateChecker(challdir string) error {
+	if config.Checker == nil {
+		return nil
+	}
+	if !config.Metadata.IsInstanced() {
+		return fmt.Errorf("challenge.checker requires instanced = true")
+	}
+	if config.Metadata.Name == core.SAD_CHECKER_DIR {
+		return fmt.Errorf("a challenge with a checker cannot be named %q", core.SAD_CHECKER_DIR)
+	}
+	if config.Env.DockerCompose == "" && !slices.Contains(config.Env.Ports, core.SSH_PORT) {
+		return fmt.Errorf("challenge.checker requries port %d in challenge.env.ports", core.SSH_PORT)
+	}
+	if config.Checker.Timeout < 0 || config.Checker.Timeout > maxCheckerTimeout {
+		return fmt.Errorf("challenge.checker.timeout must be between 1 and %d seconds ", maxCheckerTimeout)
+	}
+	for _, name := range []string{core.DEFAULT_DOCKER_FILE, core.SAD_CHECK_SCRIPT} {
+		path, err := utils.ResolvePathWithin(challdir, filepath.Join(core.SAD_CHECKER_DIR, name))
+		if err != nil {
+			return fmt.Errorf("invalid checker file %s: %w", name, err)
+		}
+		if err := utils.ValidateFileExists(path); err != nil {
+			return fmt.Errorf("invalid checker file %s: %w", path, err)
+		}
+	}
+	return nil
 }
 
 func (config *Challenge) validateAssets(challdir string) error {
@@ -154,7 +201,7 @@ func (config *Challenge) ValidateRequiredFields(challdir string) error {
 		}
 	}
 
-	return nil
+	return config.validateChecker(challdir)
 }
 
 // This contains challenge meta data

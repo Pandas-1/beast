@@ -47,6 +47,7 @@ const ( //names
 	POSTGRES_SUPER_USER         string = "postgres"
 	REDIS_DEFAULT_USER          string = "default"
 	SAD_CHECK_SCRIPT            string = "check.sh"
+	SAD_CHECKER_DIR             string = "checker"
 )
 
 const ( //paths
