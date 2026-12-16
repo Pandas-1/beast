@@ -81,6 +81,10 @@ func stageChallenge(challengeDir string, config *cfg.BeastChallengeConfig) error
 	cleanStaticDir := filepath.Clean(filepath.FromSlash(rawStaticDir))
 	subDirsToSkip := []string{filepath.Join(contextDir, core.HIDDEN)}
 
+	checkerDir := filepath.Join(contextDir, core.SAD_CHECKER_DIR)
+	if config.Challenge.Checker != nil {
+		subDirsToSkip = append(subDirsToSkip, checkerDir)
+	}
 	if rawStaticDir != "" && cleanStaticDir != "." {
 		staticContentDir, err := GetStaticContentDir(challengeConfig, contextDir)
 		if err != nil {
@@ -101,6 +105,12 @@ func stageChallenge(challengeDir string, config *cfg.BeastChallengeConfig) error
 	err = utils.Tar(contextDir, utils.Gzip, stagingDir, additionalCtx, subDirsToSkip)
 	if err != nil {
 		return err
+	}
+
+	if config.Challenge.Checker != nil {
+		if err := utils.Tar(checkerDir, utils.Gzip, stagingDir, nil ,nil); err != nil {
+			return fmt.Errorf("error while staging checker: %w", err)
+		}
 	}
 
 	log.Debugf("Copying challenge config to staging directory")
