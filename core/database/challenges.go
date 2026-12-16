@@ -61,6 +61,7 @@ type Challenge struct {
 	Format             string `gorm:"not null"`
 	ContainerId        string `gorm:"size:64;unique"`
 	ImageId            string `gorm:"size:64;unique"`
+	CheckerImageId     string `gorm:"size:64;not null; default:''"`
 	Status             string `gorm:"not null;default:'Undeployed'"`
 	DeploymentType     string `gorm:"not null;default:'standard_docker'"`
 	AuthorID           uint   `gorm:"not null"`
