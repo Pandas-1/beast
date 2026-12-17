@@ -2,6 +2,11 @@ package api
 
 import (
 	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/sdslabs/beastv4/core"
 	"github.com/sdslabs/beastv4/core/cache"
@@ -12,10 +17,6 @@ import (
 	"github.com/sdslabs/beastv4/pkg/cr"
 	"github.com/sdslabs/beastv4/pkg/remoteManager"
 	log "github.com/sirupsen/logrus"
-	"net/http"
-	"strconv"
-	"strings"
-	"time"
 )
 
 // Verifies and creates an entry in the database for successful submission for a challenge.
@@ -212,7 +213,16 @@ func checkFlagHandler(c *gin.Context) {
 	localDeploy := config.Cfg.UseLocalDockerDaemon(instance.ServerDeployed)
 
 	var result cr.ExecResult
-	if instance.DeploymentType == core.DEPLOYMENT_TYPES["docker_compose"] {
+	if challenge.CheckerImageId != "" {
+		result, err = manager.RunChallengeChecker(&challenge, instance)
+		if err != nil {
+			log.Errorf("checker for challenge %s failed to run on instance %s: %v", challenge.Name, instance.InstanceID, err)
+			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
+				Error: "CHECKER ERROR: the check could not be run, please contact the organizers.",
+			})
+			return
+		}
+	} else if instance.DeploymentType == core.DEPLOYMENT_TYPES["docker_compose"] {
 		verified, err := manager.ValidateCheckerManifest(instance)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
@@ -274,6 +284,7 @@ func checkFlagHandler(c *gin.Context) {
 	}
 
 	if result.ExitCode != 0 {
+		log.Infof("check failed for challenge %s, instance %s, exit code %d: %q", challenge.Name, instance.InstanceID, result.ExitCode, result.Output)
 		c.JSON(http.StatusOK, ChallengeSubmitResponse{
 			Message: fmt.Sprintf("Challenge check failed with EXIT CODE: %v", result.ExitCode),
 			Success: false,
