@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/google/uuid"
 	"github.com/sdslabs/beastv4/core"
 	"github.com/sdslabs/beastv4/core/cache"
@@ -42,18 +41,20 @@ func SpawnInstance(challengeName, userID, username string, userSSHKey string) (*
 	}
 
 	challengeStagingDir := filepath.Join(core.BEAST_GLOBAL_DIR, core.BEAST_STAGING_DIR, challengeName)
-	configFile := filepath.Join(challengeStagingDir, core.CHALLENGE_CONFIG_FILE_NAME)
 
-	var config cfg.BeastChallengeConfig
-	_, err = toml.DecodeFile(configFile, &config)
+	config, err := loadStagedConfig(challengeName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to load challenge config: %w", err)
+		return nil, err
 	}
 
 	config.Resources.ValidateRequiredFields()
 
 	if !config.Challenge.Metadata.IsInstanced() {
 		return nil, fmt.Errorf("challenge %s is not configured for instancing", challengeName)
+	}
+
+	if config.Challenge.Checker != nil && challenge.CheckerImageId == "" {
+		return nil, fmt.Errorf("challenge %s has no checker image, redeploy it without cache", challengeName)
 	}
 
 	if challenge.ImageId == "" && config.Challenge.Env.DockerCompose == "" {
