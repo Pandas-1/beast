@@ -14,8 +14,6 @@ import (
 	"github.com/sdslabs/beastv4/core/database"
 	"github.com/sdslabs/beastv4/core/manager"
 	coreUtils "github.com/sdslabs/beastv4/core/utils"
-	"github.com/sdslabs/beastv4/pkg/cr"
-	"github.com/sdslabs/beastv4/pkg/remoteManager"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -188,7 +186,16 @@ func checkFlagHandler(c *gin.Context) {
 		return
 	}
 
+	if challenge.CheckerImageId == "" {
+		c.JSON(http.StatusBadRequest, HTTPErrorResp{
+			Error: "This challenge has no checker.",
+		})
+		return
+	}
+
 	attempt, err := database.ReserveSubmissionAttempt(user.ID, challenge.ID, challenge.MaxAttemptLimit, "", now)
+
+
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, HTTPErrorResp{
 			Error: "DATABASE ERROR while processing the request.",
@@ -210,77 +217,13 @@ func checkFlagHandler(c *gin.Context) {
 		return
 	}
 
-	localDeploy := config.Cfg.UseLocalDockerDaemon(instance.ServerDeployed)
-
-	var result cr.ExecResult
-	if challenge.CheckerImageId != "" {
-		result, err = manager.RunChallengeChecker(&challenge, instance)
-		if err != nil {
-			log.Errorf("checker for challenge %s failed to run on instance %s: %v", challenge.Name, instance.InstanceID, err)
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: "CHECKER ERROR: the check could not be run, please contact the organizers.",
-			})
-			return
-		}
-	} else if instance.DeploymentType == core.DEPLOYMENT_TYPES["docker_compose"] {
-		verified, err := manager.ValidateCheckerManifest(instance)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: fmt.Sprintf("CONTAINER RUNTIME ERROR while validating checker manifest: %s", err.Error()),
-			})
-			return
-		}
-		if !verified {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: "VALIDATION ERROR: challenge files do not match the recorded checker manifest.",
-			})
-			return
-		}
-
-		result, err = manager.ExecuteCheckerScript(instance)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: fmt.Sprintf("CONTAINER RUNTIME ERROR while executing checker script: %s", err.Error()),
-			})
-			return
-		}
-	} else {
-		exists, err := checkScriptExistence(localDeploy, instance)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: fmt.Sprintf("CONTAINER RUNTIME ERROR while verifying the existence of check script: %s", err.Error()),
-			})
-			return
-		}
-
-		if !exists {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: fmt.Sprintf("VALIDATION ERROR: check script not found at %s.", core.SAD_CHECK_SCRIPT_LOCATION),
-			})
-			return
-		}
-
-		verified, err := validateCheckScriptHash(localDeploy, instance)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: fmt.Sprintf("CONTAINER RUNTIME ERROR while processing the request: %s", err.Error()),
-			})
-			return
-		}
-		if !verified {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: "VALIDATION ERROR: hash of check.sh does not match, file tampered with.",
-			})
-			return
-		}
-
-		result, err = executeCheckScript(localDeploy, instance)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, HTTPErrorResp{
-				Error: fmt.Sprintf("CONTAINER RUNTIME ERROR while executing check script: %s", err.Error()),
-			})
-			return
-		}
+	result, err := manager.RunChallengeChecker(&challenge, instance)
+	if err != nil {
+		log.Errorf("checker for challenge %s failed to run on instance %s: %v", challenge.Name, instance.InstanceID, err)
+		c.JSON(http.StatusInternalServerError, HTTPErrorResp{
+			Error: "CHECKER ERROR: the check could not be run, please contact the organizers.",
+		})
+		return
 	}
 
 	if result.ExitCode != 0 {
@@ -330,64 +273,4 @@ func checkFlagHandler(c *gin.Context) {
 		Message: "Your challenge submission has been verified",
 		Success: true,
 	})
-}
-
-func checkScriptExistence(localDeploy bool, instance *cache.Instance) (bool, error) {
-	var err error
-	var result cr.ExecResult
-
-	containerId := instance.ContainerID
-	fileCommand := fmt.Sprintf("[ -f '%s' ]", core.SAD_CHECK_SCRIPT_LOCATION)
-	if localDeploy {
-		result, err = cr.RunCommandInContainer(containerId, []string{
-			"sh", "-c", fileCommand,
-		})
-	} else {
-		server := config.Cfg.AvailableServers[instance.ServerDeployed]
-		result, err = remoteManager.RunCommandInContainerOnServer(server, containerId, fileCommand)
-	}
-
-	if err != nil {
-		return false, err
-	} else if result.ExitCode != 0 {
-		return false, fmt.Errorf("failed to verify location of check.sh")
-	}
-
-	return true, nil
-}
-
-func validateCheckScriptHash(localDeploy bool, instance *cache.Instance) (bool, error) {
-	var err error
-	var result cr.ExecResult
-
-	containerId := instance.ContainerID
-	hashCommand := fmt.Sprintf("command cat %s | sha256sum", core.SAD_CHECK_SCRIPT_LOCATION)
-	if localDeploy {
-		result, err = cr.RunCommandInContainer(containerId, []string{
-			"sh", "-c", hashCommand,
-		})
-	} else {
-		server := config.Cfg.AvailableServers[instance.ServerDeployed]
-		result, err = remoteManager.RunCommandInContainerOnServer(server, containerId, hashCommand)
-	}
-
-	if err != nil {
-		return false, err
-	}
-	if result.ExitCode != 0 {
-		return false, fmt.Errorf("check script hash failed")
-	}
-
-	return strings.TrimSpace(result.Output) == instance.CheckHash, nil
-}
-
-func executeCheckScript(localDeploy bool, instance *cache.Instance) (cr.ExecResult, error) {
-	if localDeploy {
-		return cr.RunCommandInContainer(instance.ContainerID, []string{
-			"sh", "-c", core.SAD_CHECK_SCRIPT_LOCATION,
-		})
-	} else {
-		server := config.Cfg.AvailableServers[instance.ServerDeployed]
-		return remoteManager.RunCommandInContainerOnServer(server, instance.ContainerID, core.SAD_CHECK_SCRIPT_LOCATION)
-	}
 }
