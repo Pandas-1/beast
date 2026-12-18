@@ -1,0 +1,34 @@
+# The primary service must be called "ssh" and publish only SSH.
+services:
+  ssh:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${SSH_PORT}:22"
+    volumes:
+      - challenge:/challenge
+    networks:
+      - exposed
+      - internal
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  db:
+    image: redis:7
+    command: ["redis-server", "--requirepass", "c4che-p4ss-2026"]
+    networks:
+      - internal
+    restart: unless-stopped
+
+networks:
+  exposed:
+    external: true
+    name: hydra-net
+  internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  challenge:

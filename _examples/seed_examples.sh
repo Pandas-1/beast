@@ -39,6 +39,11 @@ CHALLENGES=(
   compose-type
   instanced-service
   instanced-compose
+  sad-web-down
+  sad-perms
+  sad-runaway
+  sad-symlink
+  sad-compose-redis
 )
 
 for cmd in curl python3 "$BEAST_BIN"; do

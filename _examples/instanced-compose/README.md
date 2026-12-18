@@ -104,3 +104,7 @@ The first entry in the returned `port` array is the allocated SSH host port.
 ```bash
 ssh -p <port from response> beast@<hosted_address>
 ```
+
+## Checker
+
+`checker/` holds the isolated checker that `/api/check` runs for this challenge. It only confirms that the player's environment is healthy (the login page is served and the app reaches MySQL), because the real goal here is the flag. The old `check.sh` is kept only until the old check code is deleted.

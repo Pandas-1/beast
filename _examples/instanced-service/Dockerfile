@@ -3,7 +3,7 @@ FROM ubuntu:24.04
 RUN groupadd -g 1337 beast-grp \
     && useradd -u 1337 -g 1337 -ms /bin/bash beast
 
-RUN apt-get update && apt-get install -y --no-install-recommends gcc xinetd \
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev xinetd \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /challenge
