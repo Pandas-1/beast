@@ -2,7 +2,6 @@ package remoteManager
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/sdslabs/beastv4/core/config"
@@ -64,27 +63,6 @@ func GetSingleInternalNetworkForContainerRemote(server config.AvailableServer, c
 		return "", fmt.Errorf("container %s on host %s must be attached to exactly one internal checker network, got %v", containerID, server.Host, internalNetworks)
 	}
 	return internalNetworks[0], nil
-}
-
-func GetNamedVolumeForContainerMountRemote(server config.AvailableServer, containerID, mountTarget string) (string, error) {
-	command := fmt.Sprintf(
-		"docker inspect %s --format '{{range .Mounts}}{{if eq .Destination %s}}{{println .Type .Name}}{{end}}{{end}}'",
-		shellQuote(containerID),
-		strconv.Quote(mountTarget),
-	)
-	output, err := RunCommandOnServer(server, command)
-	if err != nil {
-		return "", err
-	}
-
-	fields := strings.Fields(strings.TrimSpace(output))
-	if len(fields) < 2 {
-		return "", fmt.Errorf("container %s on host %s does not have a named volume mounted at %s", containerID, server.Host, mountTarget)
-	}
-	if fields[0] != "volume" {
-		return "", fmt.Errorf("mount %s in container %s on host %s must be a named volume, got %s", mountTarget, containerID, server.Host, fields[0])
-	}
-	return fields[1], nil
 }
 
 func shellQuote(value string) string {

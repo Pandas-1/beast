@@ -58,30 +58,3 @@ func GetSingleInternalNetworkForContainer(containerID, hydraNetworkName string) 
 	}
 	return internalNetworks[0], nil
 }
-
-func GetNamedVolumeForContainerMount(containerID, mountTarget string) (string, error) {
-	cli, err := newDockerClient()
-	if err != nil {
-		return "", err
-	}
-
-	inspect, err := cli.ContainerInspect(context.Background(), containerID)
-	if err != nil {
-		return "", err
-	}
-
-	for _, mnt := range inspect.Mounts {
-		if mnt.Destination != mountTarget {
-			continue
-		}
-		if string(mnt.Type) != "volume" {
-			return "", fmt.Errorf("mount %s in container %s must be a named volume, got %s", mountTarget, containerID, mnt.Type)
-		}
-		if mnt.Name == "" {
-			return "", fmt.Errorf("mount %s in container %s has no volume name", mountTarget, containerID)
-		}
-		return mnt.Name, nil
-	}
-
-	return "", fmt.Errorf("container %s does not have a named volume mounted at %s", containerID, mountTarget)
-}

@@ -65,7 +65,6 @@ const ( //paths
 	BEAST_SECRETS_DIR              string = "secrets"
 	BEAST_EXAMPLE_DIR              string = "_examples"
 	BEAST_CACHE_DIR                string = "cache"
-	SAD_CHECK_SCRIPT_LOCATION      string = BEAST_DOCKER_CHALLENGE_DIR + "/" + SAD_CHECK_SCRIPT
 	BEAST_BACKUP_DIR               string = "backup"
 	DB_BACKUP_DIR                  string = "db"
 	CACHE_BACKUP_DIR               string = "cache"
@@ -94,7 +93,6 @@ const ( // chall env
 	ALLOWED_MAX_PORT_VALUE       uint32 = 20000
 	HYDRA_NETWORK_NAME           string = "hydra-net"
 	HYDRA_BRIDGE_NAME            string = "hydra0"
-	SAD_CHECKER_IMAGE            string = "ubuntu:24.04"
 )
 const ( // default config
 	IMAGE_NA                 string  = "IMAGE_NA"

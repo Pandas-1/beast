@@ -8,20 +8,28 @@ import (
 	"github.com/sdslabs/beastv4/pkg/cr"
 )
 
-func RunCheckerContainerRemote(server config.AvailableServer, image, networkName, volumeName, instanceID string, command []string) (cr.ExecResult, error) {
-	dockerArgs := []string{
-		"docker", "run", "--rm",
-		"--network", networkName,
-		"--mount", fmt.Sprintf("type=volume,source=%s,target=/challenge,readonly", volumeName),
-		"--label", "beast.checker=true",
-		"--label", fmt.Sprintf("beast.instance.id=%s", instanceID),
-		image,
+func checkerCommand(name string, checkerConfig cr.CheckerConfig) string {
+	args := append([]string{"docker"}, cr.CheckerRunArgs(name, checkerConfig)...)
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = shellQuote(arg)
 	}
-	dockerArgs = append(dockerArgs, command...)
+	return fmt.Sprintf("timeout -k 5 %d %s", int(checkerConfig.Timeout.Seconds()), strings.Join(quoted, " "))
+}
 
-	quotedArgs := make([]string, len(dockerArgs))
-	for i, arg := range dockerArgs {
-		quotedArgs[i] = shellQuote(arg)
+func RunCheckerRemote(server config.AvailableServer, checkerConfig cr.CheckerConfig) (cr.ExecResult, error) {
+	name := cr.NewCheckerName(checkerConfig.InstanceID)
+	result, err := RunCommandOnServerWithExit(server, checkerCommand(name, checkerConfig))
+	if err != nil {
+		return result, err
 	}
-	return RunCommandOnServerWithExit(server, strings.Join(quotedArgs, " "))
+
+	if result.ExitCode == cr.CheckerTimeoutExitCode || result.ExitCode == 137 {
+		result.ExitCode = cr.CheckerTimeoutExitCode
+		if _, err := RunCommandOnServerWithExit(server, "docker rm -f "+shellQuote(name)); err != nil {
+			return result, fmt.Errorf("failed to remove timed out checker %s: %w", name, err)
+		}
+		return result, nil
+	}
+	return result, cr.CheckerStartError(result)
 }
